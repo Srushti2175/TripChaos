@@ -1,3 +1,4 @@
+
 from __future__ import annotations
 
 import asyncio
@@ -5,11 +6,12 @@ import hashlib
 import inspect
 import json
 import logging
-from pathlib import Path
 import time
-from typing import Any, Callable, Optional, Sequence, Type, TypeVar
+from pathlib import Path
+from typing import Any, Callable, Optional, Sequence, Type, TypeVar, get_args, get_origin, get_type_hints
 
-from openai import AsyncOpenAI, OpenAIError
+from google import genai
+from google.genai import types
 from pydantic import BaseModel, ValidationError
 
 from backend.app.config import get_settings
@@ -23,15 +25,15 @@ PROMPTS_DIR = Path(__file__).resolve().parents[2] / "prompts"
 
 
 class LLMUnavailable(RuntimeError):
-    """Raised when Grok API is missing credentials or unreachable after retries."""
+    """Raised when Gemini credentials are missing or the API is unavailable."""
 
 
 class LLMBadOutput(RuntimeError):
-    """Raised when Grok output fails Pydantic/JSON validation after retries."""
+    """Raised when Gemini output fails JSON/Pydantic validation."""
 
 
 def load_prompt(name: str, **vars: Any) -> str:
-    """Load a markdown prompt template from backend/prompts/{name}.md and format it."""
+    """Load a markdown prompt template from backend/prompts/{name}.md."""
     path = PROMPTS_DIR / f"{name}.md"
     if not path.exists():
         raise FileNotFoundError(f"Prompt template not found: {path}")
@@ -40,12 +42,24 @@ def load_prompt(name: str, **vars: Any) -> str:
 
 
 def _is_transient(exc: Exception) -> bool:
-    if isinstance(exc, OpenAIError):
-        # Check status code if available
-        if hasattr(exc, 'status_code'):
-            return exc.status_code in (429, 500, 502, 503, 504)
+    """Identify errors worth retrying."""
+    code = getattr(exc, "code", None)
+    if code in (429, 500, 502, 503, 504):
+        return True
+
+    status = getattr(exc, "status_code", None)
+    if status in (429, 500, 502, 503, 504):
+        return True
+
     msg = str(exc).lower()
-    return any(tok in msg for tok in ("429", "rate", "503", "502", "504", "unavailable", "timeout"))
+    return any(
+        token in msg
+        for token in (
+            "429", "rate limit", "resource exhausted",
+            "500", "502", "503", "504",
+            "unavailable", "timeout", "temporarily",
+        )
+    )
 
 
 def _strip_fences(raw: str) -> str:
@@ -68,31 +82,103 @@ def _cache_path(key: str) -> Path:
     return cache_dir / f"{key}.json"
 
 
-def _make_client() -> AsyncOpenAI:
-    """Create Grok API client using OpenAI SDK."""
+def _get_api_key() -> str:
     settings = get_settings()
-    if not settings.xai_api_key or settings.xai_api_key == "your_xai_api_key_here":
+    key = settings.gemini_api_key.strip()
+    if not key or key == "your_gemini_api_key_here":
         raise LLMUnavailable(
-            "XAI_API_KEY is not configured in backend/.env. "
-            "Get your API key from https://console.x.ai/team/default/api-keys"
+            "GEMINI_API_KEY is not configured in backend/.env."
         )
-    return AsyncOpenAI(
-        api_key=settings.xai_api_key,
-        base_url="https://api.x.ai/v1",
-    )
+    return key
 
 
 async def _call_with_backoff(fn: Callable[[], Any]) -> Any:
-    """Retry API calls with exponential backoff on transient errors."""
+    """Retry transient Gemini API failures with exponential backoff."""
     for attempt in range(4):
         try:
             return await fn()
         except Exception as exc:
             if _is_transient(exc) and attempt < 3:
-                await asyncio.sleep(1.2 * (2**attempt))
+                delay = 1.2 * (2 ** attempt)
+                logger.warning(
+                    "Temporary Gemini API error; retrying in %.1f seconds.",
+                    delay,
+                )
+                await asyncio.sleep(delay)
                 continue
-            raise LLMUnavailable(f"Grok API call failed: {exc}") from exc
-    raise LLMUnavailable("Grok API call failed after backoff.")
+            raise LLMUnavailable(
+                f"Gemini API call failed: {exc}"
+            ) from exc
+
+    raise LLMUnavailable("Gemini API call failed after retries.")
+
+
+def _json_type(annotation: Any) -> str:
+    """Convert a Python annotation into a JSON Schema primitive type."""
+    origin = get_origin(annotation)
+
+    if origin is not None:
+        args = [a for a in get_args(annotation) if a is not type(None)]
+        if args:
+            return _json_type(args[0])
+
+    if annotation is str:
+        return "string"
+    if annotation is bool:
+        return "boolean"
+    if annotation is int:
+        return "integer"
+    if annotation is float:
+        return "number"
+
+    return "string"
+
+
+def _build_gemini_tools(
+    tools: Sequence[Callable[..., Any]],
+) -> tuple[list[types.Tool], dict[str, Callable[..., Any]]]:
+    """Convert Python functions into Gemini function declarations."""
+    declarations = []
+    tool_map = {fn.__name__: fn for fn in tools}
+
+    for fn in tools:
+        try:
+            hints = get_type_hints(fn)
+        except Exception:
+            hints = {}
+
+        sig = inspect.signature(fn)
+        properties: dict[str, Any] = {}
+        required: list[str] = []
+
+        for name, param in sig.parameters.items():
+            annotation = hints.get(name, param.annotation)
+            description = ""
+
+            properties[name] = {
+                "type": _json_type(annotation),
+                "description": description,
+            }
+
+            if param.default is inspect.Parameter.empty:
+                required.append(name)
+
+        parameters_schema: dict[str, Any] = {
+            "type": "object",
+            "properties": properties,
+        }
+        if required:
+            parameters_schema["required"] = required
+
+        declarations.append(
+            types.FunctionDeclaration(
+                name=fn.__name__,
+                description=inspect.getdoc(fn) or f"Call {fn.__name__}.",
+                parameters_json_schema=parameters_schema,
+            )
+        )
+
+    return [types.Tool(function_declarations=declarations)], tool_map
 
 
 async def generate_structured(
@@ -103,99 +189,99 @@ async def generate_structured(
     temperature: float = 0.2,
 ) -> T:
     """
-    Call Grok API with structured output mode (JSON schema), parse into `response_model`,
-    and retry up to 2x feeding exact validation/JSON errors back.
-    Uses on-disk cache when temperature <= 0.2.
-    
-    Note: images parameter is currently ignored as Grok vision support requires different models.
+    Generate JSON from Gemini and validate it against a Pydantic model.
+
+    Uses a local cache for low-temperature calls.
+    The images argument is retained for interface compatibility;
+    image input is not currently implemented in this function.
     """
     settings = get_settings()
-    
-    # Build cache key (excluding images for now since Grok vision is separate)
+
     cache_key = hashlib.sha256(
         f"{settings.llm_model}|{response_model.__name__}|{system}|{prompt}".encode()
     ).hexdigest()
 
-    # Check cache for deterministic calls
     if temperature <= 0.2:
         cpath = _cache_path(cache_key)
         if cpath.exists():
             try:
-                return response_model.model_validate_json(cpath.read_text(encoding="utf-8"))
-            except ValidationError:
+                return response_model.model_validate_json(
+                    cpath.read_text(encoding="utf-8")
+                )
+            except (ValidationError, ValueError):
                 pass
 
-    client = _make_client()
     last_err = ""
 
-    # Retry loop with error feedback
-    for attempt in range(3):
-        messages: list[dict[str, Any]] = []
-        
-        if system:
-            messages.append({"role": "system", "content": system})
-        
-        user_content = prompt
-        if attempt > 0:
-            user_content += (
-                "\n\nYour previous JSON output failed Pydantic validation with:\n"
-                f"{last_err}\nFix all errors and return valid JSON matching the schema."
-            )
-        
-        messages.append({"role": "user", "content": user_content})
+    try:
+        async with genai.Client(api_key=_get_api_key()).aio as client:
+            for attempt in range(3):
+                user_prompt = prompt
 
-        t0 = time.perf_counter()
-        try:
-            # Grok structured outputs using JSON schema
-            response = await _call_with_backoff(
-                lambda: client.chat.completions.create(
-                    model=settings.llm_model,
-                    messages=messages,
+                if attempt > 0:
+                    user_prompt += (
+                        "\n\nYour previous JSON output failed validation with:\n"
+                        f"{last_err}\n"
+                        "Correct the errors and return valid JSON only."
+                    )
+
+                config = types.GenerateContentConfig(
+                    system_instruction=system or None,
                     temperature=temperature if attempt == 0 else 0.0,
-                    response_format={
-                        "type": "json_schema",
-                        "json_schema": {
-                            "name": response_model.__name__,
-                            "schema": response_model.model_json_schema(),
-                            "strict": True,
-                        }
-                    }
+                    response_mime_type="application/json",
+                    response_json_schema=response_model.model_json_schema(),
                 )
-            )
-        except Exception as exc:
-            raise LLMUnavailable(f"Grok API error: {exc}") from exc
 
-        latency_ms = int((time.perf_counter() - t0) * 1000)
-        usage = response.usage
-        logger.info(
-            "generate_structured model=%s schema=%s attempt=%d latency_ms=%d tokens=%s",
-            settings.llm_model,
-            response_model.__name__,
-            attempt + 1,
-            latency_ms,
-            usage.total_tokens if usage else None,
-        )
+                started = time.perf_counter()
 
-        raw_text = response.choices[0].message.content or ""
-        if not raw_text:
-            last_err = "Model returned empty content."
-            continue
-
-        try:
-            data = json.loads(_strip_fences(raw_text))
-            parsed = response_model.model_validate(data)
-            
-            # Cache successful results for deterministic calls
-            if temperature <= 0.2:
-                _cache_path(cache_key).write_text(
-                    parsed.model_dump_json(), encoding="utf-8"
+                response = await _call_with_backoff(
+                    lambda: client.models.generate_content(
+                        model=settings.llm_model,
+                        contents=user_prompt,
+                        config=config,
+                    )
                 )
-            return parsed
-        except (json.JSONDecodeError, ValidationError) as exc:
-            last_err = str(exc)
+
+                latency_ms = int((time.perf_counter() - started) * 1000)
+                usage = getattr(response, "usage_metadata", None)
+
+                logger.info(
+                    "generate_structured model=%s schema=%s attempt=%d "
+                    "latency_ms=%d tokens=%s",
+                    settings.llm_model,
+                    response_model.__name__,
+                    attempt + 1,
+                    latency_ms,
+                    getattr(usage, "total_token_count", None),
+                )
+
+                raw_text = response.text or ""
+                if not raw_text:
+                    last_err = "Gemini returned empty content."
+                    continue
+
+                try:
+                    data = json.loads(_strip_fences(raw_text))
+                    parsed = response_model.model_validate(data)
+
+                    if temperature <= 0.2:
+                        _cache_path(cache_key).write_text(
+                            parsed.model_dump_json(),
+                            encoding="utf-8",
+                        )
+
+                    return parsed
+
+                except (json.JSONDecodeError, ValidationError) as exc:
+                    last_err = str(exc)
+
+    except LLMUnavailable:
+        raise
+    except Exception as exc:
+        raise LLMUnavailable(f"Gemini API error: {exc}") from exc
 
     raise LLMBadOutput(
-        f"Failed to parse {response_model.__name__} after 3 retries: {last_err}"
+        f"Failed to parse {response_model.__name__} after 3 attempts: {last_err}"
     )
 
 
@@ -207,130 +293,156 @@ async def generate_with_tools(
     temperature: float = 0.2,
 ) -> tuple[str, list[TraceEntry]]:
     """
-    Grok function-calling loop using OpenAI SDK.
-    Converts Python functions to OpenAI tool format and executes them.
-    Returns (final_text, trace_entries).
+    Gemini function-calling loop.
+
+    Executes the supplied Python tools manually and returns:
+    (final_text, trace_entries).
     """
     settings = get_settings()
-    client = _make_client()
-    tool_map: dict[str, Callable[..., Any]] = {fn.__name__: fn for fn in tools}
-    
-    # Convert tools to OpenAI format
-    tool_definitions = []
-    for fn in tools:
-        sig = inspect.signature(fn)
-        params = {}
-        required = []
-        
-        for name, param in sig.parameters.items():
-            param_type = "string"  # default
-            if param.annotation != inspect.Parameter.empty:
-                if param.annotation == int:
-                    param_type = "integer"
-                elif param.annotation == float:
-                    param_type = "number"
-                elif param.annotation == bool:
-                    param_type = "boolean"
-            
-            params[name] = {"type": param_type}
-            if param.default == inspect.Parameter.empty:
-                required.append(name)
-        
-        tool_definitions.append({
-            "type": "function",
-            "function": {
-                "name": fn.__name__,
-                "description": fn.__doc__ or f"Call {fn.__name__}",
-                "parameters": {
-                    "type": "object",
-                    "properties": params,
-                    "required": required,
-                }
-            }
-        })
-    
-    # Build conversation history
-    conversation: list[dict[str, Any]] = []
-    if system:
-        conversation.append({"role": "system", "content": system})
-    
+    gemini_tools, tool_map = _build_gemini_tools(tools)
+
+    conversation: list[types.Content] = []
+
     for msg in messages:
         if isinstance(msg, str):
-            conversation.append({"role": "user", "content": msg})
-        else:
-            conversation.append(msg)
-    
-    trace: list[TraceEntry] = []
-
-    for step in range(max_steps):
-        t0 = time.perf_counter()
-        response = await _call_with_backoff(
-            lambda: client.chat.completions.create(
-                model=settings.llm_model,
-                messages=conversation,
-                tools=tool_definitions,
-                temperature=temperature,
-            )
-        )
-        latency_ms = int((time.perf_counter() - t0) * 1000)
-        usage = response.usage
-        logger.info(
-            "generate_with_tools step=%d latency_ms=%d tokens=%s",
-            step + 1,
-            latency_ms,
-            usage.total_tokens if usage else None,
-        )
-
-        message = response.choices[0].message
-        conversation.append(message.model_dump())
-
-        # Check if model wants to call tools
-        if not message.tool_calls:
-            return (message.content or "").strip(), trace
-
-        # Execute tool calls
-        for tool_call in message.tool_calls:
-            name = tool_call.function.name
-            args = json.loads(tool_call.function.arguments)
-            fn = tool_map.get(name)
-            
-            if fn is None:
-                result_obj: Any = {"error": f"Unknown tool '{name}'"}
-            else:
-                try:
-                    if inspect.iscoroutinefunction(fn):
-                        result_obj = await fn(**args)
-                    else:
-                        result_obj = fn(**args)
-                except Exception as exc:
-                    result_obj = {"error": str(exc)}
-
-            # Convert result to dict
-            if isinstance(result_obj, BaseModel):
-                payload = result_obj.model_dump()
-            elif isinstance(result_obj, dict):
-                payload = result_obj
-            else:
-                payload = {"result": str(result_obj)}
-
-            # Record trace
-            flat_args: dict[str, str | int | float | bool | None] = {
-                k: v if isinstance(v, (str, int, float, bool)) or v is None else str(v)
-                for k, v in args.items()
-            }
-            trace.append(
-                TraceEntry(
-                    tool=name,
-                    args=flat_args,
-                    result_summary=json.dumps(payload)[:220],
+            conversation.append(
+                types.Content(
+                    role="user",
+                    parts=[types.Part.from_text(text=msg)],
                 )
             )
-            
-            # Add tool response to conversation
-            conversation.append({
-                "role": "tool",
-                "tool_call_id": tool_call.id,
-                "content": json.dumps(payload),
-            })
+        else:
+            role = msg.get("role", "user")
+            content = msg.get("content", "")
+            conversation.append(
+                types.Content(
+                    role="user" if role == "system" else role,
+                    parts=[types.Part.from_text(text=str(content))],
+                )
+            )
 
-    raise LLMBadOutput(f"Tool loop exceeded max_steps={max_steps} without final answer.")
+    trace: list[TraceEntry] = []
+
+    config = types.GenerateContentConfig(
+        system_instruction=system or None,
+        temperature=temperature,
+        tools=gemini_tools,
+    )
+
+    try:
+        async with genai.Client(api_key=_get_api_key()).aio as client:
+            for step in range(max_steps):
+                started = time.perf_counter()
+
+                response = await _call_with_backoff(
+                    lambda: client.models.generate_content(
+                        model=settings.llm_model,
+                        contents=conversation,
+                        config=config,
+                    )
+                )
+
+                latency_ms = int((time.perf_counter() - started) * 1000)
+                usage = getattr(response, "usage_metadata", None)
+
+                logger.info(
+                    "generate_with_tools step=%d latency_ms=%d tokens=%s",
+                    step + 1,
+                    latency_ms,
+                    getattr(usage, "total_token_count", None),
+                )
+
+                if not response.candidates:
+                    raise LLMBadOutput(
+                        "Gemini returned no response candidates."
+                    )
+
+                model_content = response.candidates[0].content
+                if model_content is None:
+                    raise LLMBadOutput(
+                        "Gemini returned an empty response."
+                    )
+
+                conversation.append(model_content)
+
+                function_calls = response.function_calls or []
+
+                if not function_calls:
+                    return (response.text or "").strip(), trace
+
+                function_response_parts = []
+
+                for call in function_calls:
+                    name = call.name
+                    args = dict(call.args or {})
+                    fn = tool_map.get(name)
+
+                    if fn is None:
+                        payload: Any = {
+                            "error": f"Unknown tool '{name}'"
+                        }
+                    else:
+                        try:
+                            if inspect.iscoroutinefunction(fn):
+                                result_obj = await fn(**args)
+                            else:
+                                result_obj = fn(**args)
+
+                            if isinstance(result_obj, BaseModel):
+                                payload = result_obj.model_dump(mode="json")
+                            elif isinstance(result_obj, dict):
+                                payload = result_obj
+                            else:
+                                payload = {"result": result_obj}
+
+                        except Exception as exc:
+                            logger.exception("Tool execution failed: %s", name)
+                            payload = {"error": str(exc)}
+
+                    # Ensure the function response can be sent as JSON.
+                    payload = json.loads(
+                        json.dumps(payload, default=str)
+                    )
+
+                    flat_args: dict[str, str | int | float | bool | None] = {
+                        key: (
+                            value
+                            if isinstance(value, (str, int, float, bool))
+                            or value is None
+                            else str(value)
+                        )
+                        for key, value in args.items()
+                    }
+
+                    trace.append(
+                        TraceEntry(
+                            tool=name,
+                            args=flat_args,
+                            result_summary=json.dumps(
+                                payload, ensure_ascii=False
+                            )[:220],
+                        )
+                    )
+
+                    function_response_parts.append(
+                        types.Part.from_function_response(
+                            name=name,
+                            response=payload,
+                        )
+                    )
+
+                conversation.append(
+                    types.Content(
+                        role="user",
+                        parts=function_response_parts,
+                    )
+                )
+
+    except (LLMUnavailable, LLMBadOutput):
+        raise
+    except Exception as exc:
+        raise LLMUnavailable(f"Gemini tool-calling error: {exc}") from exc
+
+    raise LLMBadOutput(
+        f"Tool loop exceeded max_steps={max_steps} without a final answer."
+    )

@@ -1,3 +1,4 @@
+
 from __future__ import annotations
 
 from typing import Literal, Optional
@@ -79,7 +80,6 @@ class Trip(BaseModel):
     preferences: Preferences = Field(default_factory=Preferences)
     days: list[DayPlan] = Field(default_factory=list)
     version: int = Field(default=1, ge=1)
-    # Optional journey (source → destination) fields
     source_location: Optional[str] = None
     source_lat: Optional[float] = None
     source_lon: Optional[float] = None
@@ -296,7 +296,7 @@ class UploadResponse(BaseModel):
     issues: list[Issue] = Field(default_factory=list)
 
 
-# --- Flat LLM-facing schemas (no dict / Any) ---
+# --- Flat LLM-facing schemas ---
 
 
 class LLMExtractedPlanParams(BaseModel):
@@ -324,6 +324,8 @@ class LLMActivity(BaseModel):
     category: ActivityCategory
     description: str
     cost: float
+    lat: Optional[float] = None
+    lon: Optional[float] = None
     opens: Optional[str] = None
     closes: Optional[str] = None
     indoor: bool
@@ -396,7 +398,7 @@ class LLMVisionExtract(BaseModel):
     detected_disruption: str
 
 
-# ── LLM schemas for journey planner ─────────────────────────────────────────
+# ── LLM schemas for journey planner ──
 
 class LLMBudgetBreakdown(BaseModel):
     transport_cost: float

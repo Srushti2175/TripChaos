@@ -1,3 +1,4 @@
+
 from __future__ import annotations
 
 import json
@@ -88,13 +89,25 @@ class Store:
         doc = self._kv.find_one({"_id": cache_key})
         if doc is None:
             return None
-        if doc["expires_at"] <= _utcnow():
+
+        expires_at = doc["expires_at"]
+
+        # MongoDB returns naive datetimes in UTC by default.
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+
+        if expires_at <= _utcnow():
             self._kv.delete_one({"_id": cache_key})
             return None
+
         return str(doc["value"])
 
     def set_cache(
-        self, cache_key: str, namespace: str, value: str, ttl_seconds: int = 86400
+        self,
+        cache_key: str,
+        namespace: str,
+        value: str,
+        ttl_seconds: int = 86400,
     ) -> None:
         self._kv.update_one(
             {"_id": cache_key},
@@ -115,9 +128,18 @@ class Store:
         return json.loads(raw) if raw is not None else None
 
     def set_cache_json(
-        self, cache_key: str, namespace: str, obj: object, ttl_seconds: int = 86400
+        self,
+        cache_key: str,
+        namespace: str,
+        obj: object,
+        ttl_seconds: int = 86400,
     ) -> None:
-        self.set_cache(cache_key, namespace, json.dumps(obj), ttl_seconds=ttl_seconds)
+        self.set_cache(
+            cache_key,
+            namespace,
+            json.dumps(obj),
+            ttl_seconds=ttl_seconds,
+        )
 
 
 _store: Optional[Store] = None
