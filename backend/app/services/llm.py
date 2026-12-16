@@ -1,7 +1,7 @@
-
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import inspect
 import json
@@ -90,6 +90,38 @@ def _get_api_key() -> str:
             "GEMINI_API_KEY is not configured in backend/.env."
         )
     return key
+
+
+def _build_image_parts(
+    images: Optional[Sequence[tuple[bytes | str, str]]],
+) -> tuple[list[types.Part], list[bytes]]:
+    """Convert image tuples into Gemini Parts and return raw byte payloads for hashing."""
+    if not images:
+        return [], []
+
+    parts: list[types.Part] = []
+    byte_blobs: list[bytes] = []
+
+    for item, mime_type in images:
+        norm_mime = (
+            "image/jpeg" if mime_type.lower() == "image/jpg" else mime_type.lower()
+        )
+        if isinstance(item, bytes):
+            raw_bytes = item
+        elif isinstance(item, str):
+            maybe_path = Path(item)
+            if maybe_path.exists() and maybe_path.is_file():
+                raw_bytes = maybe_path.read_bytes()
+            else:
+                b64_payload = item.split(",", 1)[-1]
+                raw_bytes = base64.b64decode(b64_payload)
+        else:
+            continue
+
+        byte_blobs.append(raw_bytes)
+        parts.append(types.Part.from_bytes(data=raw_bytes, mime_type=norm_mime))
+
+    return parts, byte_blobs
 
 
 async def _call_with_backoff(fn: Callable[[], Any]) -> Any:
@@ -191,14 +223,17 @@ async def generate_structured(
     """
     Generate JSON from Gemini and validate it against a Pydantic model.
 
-    Uses a local cache for low-temperature calls.
-    The images argument is retained for interface compatibility;
-    image input is not currently implemented in this function.
+    Uses a local cache for low-temperature calls and attaches image parts
+    when provided.
     """
     settings = get_settings()
+    image_parts, byte_blobs = _build_image_parts(images)
+    img_digest = (
+        hashlib.sha256(b"".join(byte_blobs)).hexdigest() if byte_blobs else "no-img"
+    )
 
     cache_key = hashlib.sha256(
-        f"{settings.llm_model}|{response_model.__name__}|{system}|{prompt}".encode()
+        f"{settings.llm_model}|{response_model.__name__}|{system}|{prompt}|{img_digest}".encode()
     ).hexdigest()
 
     if temperature <= 0.2:
@@ -232,13 +267,17 @@ async def generate_structured(
                     response_json_schema=response_model.model_json_schema(),
                 )
 
+                contents: str | list[Any] = (
+                    [*image_parts, user_prompt] if image_parts else user_prompt
+                )
+
                 started = time.perf_counter()
 
                 response = await _call_with_backoff(
-                    lambda: client.models.generate_content(
+                    lambda c=contents, cfg=config: client.models.generate_content(
                         model=settings.llm_model,
-                        contents=user_prompt,
-                        config=config,
+                        contents=c,
+                        config=cfg,
                     )
                 )
 
@@ -247,12 +286,13 @@ async def generate_structured(
 
                 logger.info(
                     "generate_structured model=%s schema=%s attempt=%d "
-                    "latency_ms=%d tokens=%s",
+                    "latency_ms=%d tokens=%s images=%d",
                     settings.llm_model,
                     response_model.__name__,
                     attempt + 1,
                     latency_ms,
                     getattr(usage, "total_token_count", None),
+                    len(image_parts),
                 )
 
                 raw_text = response.text or ""
@@ -335,10 +375,10 @@ async def generate_with_tools(
                 started = time.perf_counter()
 
                 response = await _call_with_backoff(
-                    lambda: client.models.generate_content(
+                    lambda cfg=config, conv=list(conversation): client.models.generate_content(
                         model=settings.llm_model,
-                        contents=conversation,
-                        config=config,
+                        contents=conv,
+                        config=cfg,
                     )
                 )
 
