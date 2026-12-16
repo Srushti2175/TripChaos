@@ -24,10 +24,8 @@ from backend.app.services.llm import (
     generate_with_tools,
     load_prompt,
 )
-from backend.app.services.tools.flights import get_flight_status
+from backend.app.services.tools.definitions import REPLANNER_TOOLS
 from backend.app.services.tools.geocode import geocode
-from backend.app.services.tools.places import search_alternatives
-from backend.app.services.tools.travel import estimate_travel_minutes
 from backend.app.services.tools.weather import get_forecast as get_weather
 from backend.app.services.validator import (
     DAY_END_MIN,
@@ -380,13 +378,7 @@ async def replan(
         unaffected_text=unaffected_text,
     )
 
-    tools = [
-        get_weather,
-        search_alternatives,
-        estimate_travel_minutes,
-        get_flight_status,
-        geocode,
-    ]
+    tools = REPLANNER_TOOLS
     raw_text, trace = await generate_with_tools(
         messages=[sys_prompt],
         tools=tools,

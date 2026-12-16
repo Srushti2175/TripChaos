@@ -1,10 +1,230 @@
+@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@400;500;600;700;800&family=Nunito:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap');
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* ═══════════════════════════════════════════════════════
+   BASE
+   ═══════════════════════════════════════════════════════ */
+@layer base {
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'Nunito', sans-serif;
+    /* ── Global BG: #F0DFC1 parchment ── */
+    background-color: #F0DFC1;
+    color: #1F3123;
+    min-height: 100dvh;
+  }
+
+  h1,h2,h3,h4,h5,h6 { font-family: 'Baloo 2', cursive; color: #1F3123; }
+
+  ::-webkit-scrollbar       { width:5px; height:5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background:rgba(31,49,35,0.25); border-radius:99px; }
+  ::-webkit-scrollbar-thumb:hover { background:rgba(31,49,35,0.40); }
+}
+
+/* ═══════════════════════════════════════════════════════
+   DESIGN TOKENS
+   Color usage guide:
+     #F0DFC1  parchment  → background (body, card surfaces)
+     #1F3123  forest     → tiles bg, sidebar, navbar, dark sections
+     #BE6C11  amber      → CTAs, active states, icons, accents
+     #CFAC7F  tan        → borders, mid-tone surfaces, muted text
+   ═══════════════════════════════════════════════════════ */
+@layer components {
+
+  /* ── CARDS ─────────────────────────────────────── */
+  /* Light card — parchment bg, forest border */
+  .card {
+    background-color: #F0DFC1;
+    border: 1.5px solid rgba(207,172,127,0.55);
+    border-radius: 1.5rem;
+    box-shadow: 0 2px 10px rgba(31,49,35,0.10), 0 1px 3px rgba(31,49,35,0.07);
+  }
+
+  /* Dark tile — forest green bg, light text */
+  .tile {
+    background-color: #1F3123;
+    border: 1.5px solid rgba(207,172,127,0.20);
+    border-radius: 1.5rem;
+    color: #F0DFC1;
+    box-shadow: 0 4px 16px rgba(31,49,35,0.22);
+  }
+
+  /* Amber tile — amber bg */
+  .tile-amber {
+    background-color: #BE6C11;
+    border: 1.5px solid rgba(207,172,127,0.30);
+    border-radius: 1.5rem;
+    color: #F0DFC1;
+    box-shadow: 0 4px 16px rgba(190,108,17,0.25);
+  }
+
+  /* Inner panel — slightly darker parchment */
+  .card-inner {
+    background-color: #e5cfa6;
+    border: 1px solid rgba(207,172,127,0.45);
+    border-radius: 1rem;
+  }
+
+  /* ── BUTTONS ───────────────────────────────────── */
+  /* Primary — amber fill */
+  .btn-primary {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+    padding: 0.625rem 1.5rem;
+    border-radius: 9999px;
+    background-color: #BE6C11;
+    color: #F0DFC1;
+    font-family: 'Nunito', sans-serif;
+    font-weight: 700; font-size: 0.875rem; letter-spacing: 0.01em;
+    border: none;
+    box-shadow: 2px 3px 0 rgba(31,49,35,0.22);
+    transition: all 0.15s ease;
+    cursor: pointer;
+  }
+  .btn-primary:hover  { background-color: #9e590d; transform: translateY(-1px); }
+  .btn-primary:active { transform: scale(0.97); }
+  .btn-primary:disabled { opacity: 0.5; pointer-events: none; }
+
+  /* Secondary — forest fill with parchment text */
+  .btn-secondary {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+    padding: 0.625rem 1.5rem;
+    border-radius: 9999px;
+    background-color: #1F3123;
+    color: #F0DFC1;
+    font-family: 'Nunito', sans-serif;
+    font-weight: 700; font-size: 0.875rem;
+    border: 2px solid rgba(207,172,127,0.35);
+    box-shadow: 2px 3px 0 rgba(31,49,35,0.15);
+    transition: all 0.15s ease;
+    cursor: pointer;
+  }
+  .btn-secondary:hover  { background-color: #2a4230; transform: translateY(-1px); }
+  .btn-secondary:active { transform: scale(0.97); }
+  .btn-secondary:disabled { opacity: 0.5; pointer-events: none; }
+
+  /* Ghost — outline only */
+  .btn-ghost {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+    padding: 0.625rem 1.5rem;
+    border-radius: 9999px;
+    background-color: transparent;
+    color: #1F3123;
+    font-family: 'Nunito', sans-serif;
+    font-weight: 700; font-size: 0.875rem;
+    border: 2px solid rgba(31,49,35,0.30);
+    transition: all 0.15s ease;
+    cursor: pointer;
+  }
+  .btn-ghost:hover  { background-color: rgba(31,49,35,0.08); }
+  .btn-ghost:active { transform: scale(0.97); }
+  .btn-ghost:disabled { opacity: 0.5; pointer-events: none; }
+
+  /* ── INPUTS ────────────────────────────────────── */
+  .input {
+    width: 100%;
+    background-color: rgba(240,223,193,0.8);
+    border: 2px solid rgba(207,172,127,0.60);
+    border-radius: 1rem;
+    padding: 0.625rem 1rem;
+    font-family: 'Nunito', sans-serif;
+    font-size: 0.875rem;
+    color: #1F3123;
+    transition: all 0.15s ease;
+    outline: none;
+  }
+  .input::placeholder { color: rgba(31,49,35,0.40); }
+  .input:focus {
+    border-color: #BE6C11;
+    box-shadow: 0 0 0 3px rgba(190,108,17,0.18);
+    background-color: #F0DFC1;
+  }
+
+  /* ── TAGS ──────────────────────────────────────── */
+  .tag {
+    display: inline-flex; align-items: center; gap: 0.25rem;
+    padding: 0.125rem 0.625rem;
+    border-radius: 9999px;
+    font-size: 0.75rem; font-weight: 600;
+    background-color: rgba(207,172,127,0.30);
+    border: 1px solid rgba(207,172,127,0.60);
+    color: #1F3123;
+  }
+  .tag-amber  { background-color:rgba(190,108,17,0.15); border-color:rgba(190,108,17,0.35); color:#BE6C11; }
+  .tag-forest { background-color:rgba(31,49,35,0.12);  border-color:rgba(31,49,35,0.25);   color:#1F3123; }
+  .tag-green  { background-color:rgba(31,49,35,0.08);  border-color:rgba(31,49,35,0.20);   color:#2a4230; }
+  .tag-warn   { background-color:rgba(190,108,17,0.10); border-color:rgba(190,108,17,0.25); color:#9e590d; }
+
+  /* ── LABEL ─────────────────────────────────────── */
+  .label {
+    font-size: 0.625rem; font-weight: 800;
+    text-transform: uppercase; letter-spacing: 0.1em;
+    color: rgba(31,49,35,0.50);
+  }
+
+  /* ── STAMP ─────────────────────────────────────── */
+  .stamp {
+    display: inline-flex; align-items: center;
+    padding: 0.125rem 0.5rem;
+    border-radius: 0.25rem;
+    border: 2px solid currentColor;
+    font-size: 0.6875rem; font-weight: 700;
+    text-transform: uppercase; letter-spacing: 0.08em;
+    opacity: 0.75;
+  }
+
+  /* ── NAV ACTIVE ────────────────────────────────── */
+  .nav-active {
+    background-color: #BE6C11;
+    color: #F0DFC1 !important;
+    border-radius: 1rem;
+    box-shadow: 2px 3px 0 rgba(31,49,35,0.20);
+  }
+  .nav-idle {
+    color: rgba(240,223,193,0.70);
+    border-radius: 1rem;
+    transition: all 0.15s;
+  }
+  .nav-idle:hover { background-color: rgba(207,172,127,0.15); color: #F0DFC1; }
+}
+
+/* ═══════════════════════════════════════════════════════
+   LEAFLET
+   ═══════════════════════════════════════════════════════ */
 .leaflet-container {
-  width: 100%;
-  height: 100%;
-  border-radius: 0.75rem;
-  z-index: 1;
+  width:100%; height:100%;
+  border-radius:1.25rem; z-index:1;
+  font-family:'Nunito', sans-serif;
+}
+.leaflet-popup-content-wrapper {
+  background:#1F3123 !important;
+  border:2px solid rgba(207,172,127,0.35) !important;
+  border-radius:14px !important;
+  box-shadow:0 6px 20px rgba(31,49,35,0.35) !important;
+  color:#F0DFC1 !important;
+}
+.leaflet-popup-tip    { background:#1F3123 !important; }
+.leaflet-popup-content { color:#F0DFC1; }
+.leaflet-popup-content a { color:#CFAC7F; }
+
+/* ═══════════════════════════════════════════════════════
+   DOODLE ANIMATIONS
+   ═══════════════════════════════════════════════════════ */
+.doodle-a { animation: floatA 5s ease-in-out infinite; }
+.doodle-b { animation: floatB 7s ease-in-out infinite 1.2s; }
+.doodle-c { animation: floatA 6s ease-in-out infinite 2.5s; }
+.doodle-d { animation: floatB 8s ease-in-out infinite 0.6s; }
+
+@keyframes floatA {
+  0%,100% { transform:translateY(0)    rotate(-2deg); }
+  50%     { transform:translateY(-14px) rotate(2deg); }
+}
+@keyframes floatB {
+  0%,100% { transform:translateY(0)    rotate(1deg); }
+  50%     { transform:translateY(-10px) rotate(-2deg); }
 }

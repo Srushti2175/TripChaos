@@ -36,7 +36,7 @@ ProposalStatus = Literal["pending", "approved", "rejected"]
 
 
 class Activity(BaseModel):
-    id: str  # e.g. "d2-a3"
+    id: str
     day: int = Field(..., ge=1)
     start_time: str = Field(..., pattern=r"^\d{2}:\d{2}$")
     end_time: str = Field(..., pattern=r"^\d{2}:\d{2}$")
@@ -79,6 +79,12 @@ class Trip(BaseModel):
     preferences: Preferences = Field(default_factory=Preferences)
     days: list[DayPlan] = Field(default_factory=list)
     version: int = Field(default=1, ge=1)
+    # Optional journey (source → destination) fields
+    source_location: Optional[str] = None
+    source_lat: Optional[float] = None
+    source_lon: Optional[float] = None
+    dest_lat: Optional[float] = None
+    dest_lon: Optional[float] = None
 
 
 class PlanRequest(BaseModel):
@@ -90,6 +96,84 @@ class PlanRequest(BaseModel):
     start_date: Optional[str] = None
     travelers: Optional[int] = None
     currency: Optional[str] = None
+
+
+class JourneyPlanRequest(BaseModel):
+    source: str = Field(..., min_length=1)
+    destination: str = Field(..., min_length=1)
+    start_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    end_date: str = Field(..., pattern=r"^\d{4}-\d{2}-\d{2}$")
+    travelers: int = Field(default=1, ge=1, le=20)
+    transport_mode: Literal["flight", "train", "bus", "drive", "any"] = "any"
+    budget_total: float = Field(..., gt=0)
+    currency: str = "USD"
+    interests: list[str] = Field(default_factory=list)
+    pace: PaceMode = "balanced"
+    food_pref: str = "local cuisine"
+
+
+class BudgetCategory(BaseModel):
+    label: str
+    estimated: float
+    note: str = ""
+
+
+class BudgetBreakdown(BaseModel):
+    currency: str
+    total_budget: float
+    total_estimated: float
+    remaining: float
+    categories: list[BudgetCategory]
+    is_over_budget: bool
+    cheaper_alternatives: list[str] = Field(default_factory=list)
+    disclaimer: str = "All figures are AI estimates. Verify with current sources before booking."
+
+
+class HotelSuggestion(BaseModel):
+    name: str
+    area: str
+    price_per_night: float
+    currency: str
+    total_price: float
+    rating: Optional[float] = None
+    description: str = ""
+    amenities: list[str] = Field(default_factory=list)
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+    booking_note: str = "Verify availability and pricing on booking platforms."
+    is_estimate: bool = True
+
+
+class HotelSuggestionsResponse(BaseModel):
+    destination: str
+    check_in: str
+    check_out: str
+    travelers: int
+    suggestions: list[HotelSuggestion]
+    disclaimer: str = "Hotel suggestions are AI-generated estimates. Always verify on official booking platforms."
+
+
+class RouteInfo(BaseModel):
+    source: str
+    destination: str
+    source_lat: Optional[float] = None
+    source_lon: Optional[float] = None
+    dest_lat: Optional[float] = None
+    dest_lon: Optional[float] = None
+    distance_km: Optional[float] = None
+    travel_time_hours: Optional[float] = None
+    recommended_stops: list[str] = Field(default_factory=list)
+    transport_mode: str = "any"
+
+
+class JourneyPlanResponse(BaseModel):
+    trip: Trip
+    route: RouteInfo
+    budget: BudgetBreakdown
+    hotels: HotelSuggestionsResponse
+    issues: list["Issue"] = Field(default_factory=list)
+    assumptions: list[str] = Field(default_factory=list)
+    timings_ms: dict[str, int] = Field(default_factory=dict)
 
 
 class DisruptionEvent(BaseModel):
@@ -310,3 +394,36 @@ class LLMVisionExtract(BaseModel):
     cost: float
     is_ticket_anchor: bool
     detected_disruption: str
+
+
+# ── LLM schemas for journey planner ─────────────────────────────────────────
+
+class LLMBudgetBreakdown(BaseModel):
+    transport_cost: float
+    hotel_cost: float
+    food_cost: float
+    activities_cost: float
+    misc_cost: float
+    total_estimated: float
+    cheaper_alternatives: list[str]
+
+
+class LLMHotelSuggestion(BaseModel):
+    name: str
+    area: str
+    price_per_night: float
+    rating: Optional[float] = None
+    description: str
+    amenities: list[str]
+    lat: Optional[float] = None
+    lon: Optional[float] = None
+
+
+class LLMHotelSuggestions(BaseModel):
+    suggestions: list[LLMHotelSuggestion]
+
+
+class LLMRouteInfo(BaseModel):
+    distance_km: float
+    travel_time_hours: float
+    recommended_stops: list[str]

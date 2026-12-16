@@ -5,9 +5,12 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    gemini_api_key: str = ""
-    llm_model: str = "gemini-2.5-flash"
-    database_path: str = "./tripchaos.db"
+    xai_api_key: str = ""
+    llm_model: str = "grok-beta"
+    mongodb_uri: str = "mongodb://127.0.0.1:27017"
+    mongodb_db: str = "tripchaos"
+    demo_email: str = "demo@tripchaos.app"
+    demo_password: str = "demo1234"
     llm_cache_dir: str = "./.llm_cache"
     nominatim_user_agent: str = "TripChaosAI/1.0 (contact@tripchaos.example)"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"

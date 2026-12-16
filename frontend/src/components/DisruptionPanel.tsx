@@ -1,339 +1,219 @@
 import React, { useState } from "react";
-import {
-  AlertTriangle,
-  Check,
-  CheckCircle2,
-  CloudRain,
-  DollarSign,
-  History,
-  Lock,
-  Plane,
-  RefreshCw,
-  X,
-} from "lucide-react";
-import type {
-  DisruptionEvent,
-  DisruptionType,
-  Proposal,
-  Trip,
-} from "../types";
+import { AlertTriangle, Check, CheckCircle2, History, RefreshCw, Zap, X } from "lucide-react";
+import type { DisruptionEvent, DisruptionType, Proposal, Trip } from "../types";
+import { RainCloud, Train as TrainDoodle } from "./Doodles";
 
 export interface ChangeHistoryItem {
-  version: number;
-  eventType: string;
-  summary: string;
-  status: "approved" | "rejected";
+  version: number; eventType: string; summary: string; status: "approved" | "rejected";
 }
 
-interface DisruptionPanelProps {
-  trip: Trip;
-  loading: boolean;
-  proposal: Proposal | null;
-  history: ChangeHistoryItem[];
+interface Props {
+  trip: Trip; loading: boolean; proposal: Proposal | null; history: ChangeHistoryItem[];
   onTriggerReplan: (event?: DisruptionEvent, message?: string) => Promise<void>;
-  onApprove: () => Promise<void>;
-  onReject: () => Promise<void>;
+  onApprove: () => Promise<void>; onReject: () => Promise<void>;
 }
 
-const PROGRESS_STAGES = [
-  "Classifying",
-  "Finding affected",
-  "Checking weather",
-  "Finding alternatives",
-  "Validating",
+const F = "#1F3123"; const A = "#BE6C11"; const P = "#F0DFC1";
+
+const SIM_TYPES: { type: DisruptionType; label: string; emoji: string }[] = [
+  { type:"flight_delayed",    label:"Flight delay", emoji:"✈️" },
+  { type:"rain",              label:"Rain",         emoji:"🌧️" },
+  { type:"attraction_closed", label:"Place closed", emoji:"🔒" },
+  { type:"budget_exceeded",   label:"Over budget",  emoji:"💸" },
 ];
+const STAGES = ["Classify","Find affected","Weather","Alternatives","Validate"];
 
-export function DisruptionPanel({
-  trip,
-  loading,
-  proposal,
-  history,
-  onTriggerReplan,
-  onApprove,
-  onReject,
-}: DisruptionPanelProps) {
-  const [selectedSim, setSelectedSim] = useState<DisruptionType>("rain");
-  const [day, setDay] = useState<number>(1);
-  const [delayHours, setDelayHours] = useState<string>("3");
-  const [closedPlace, setClosedPlace] = useState<string>("");
-  const [newBudget, setNewBudget] = useState<string>(
-    String(Math.round(trip.budget_total * 0.6))
-  );
-  const [freeText, setFreeText] = useState<string>("");
+export function DisruptionPanel({ trip, loading, proposal, history, onTriggerReplan, onApprove, onReject }: Props) {
+  const [sim,      setSim]      = useState<DisruptionType>("rain");
+  const [day,      setDay]      = useState(1);
+  const [delay,    setDelay]    = useState("3");
+  const [place,    setPlace]    = useState("");
+  const [budget,   setBudget]   = useState(String(Math.round(trip.budget_total * 0.6)));
+  const [freeText, setFreeText] = useState("");
 
-  const handleSimulatorSubmit = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await onTriggerReplan({
-      type: selectedSim,
-      day,
-      details: `Simulated ${selectedSim.replace("_", " ")} on day ${day}`,
-      delay_hours: selectedSim === "flight_delayed" ? Number(delayHours) || 3 : null,
-      closed_place: selectedSim === "attraction_closed" ? closedPlace.trim() || null : null,
-      new_budget: selectedSim === "budget_exceeded" ? Number(newBudget) || null : null,
+    await onTriggerReplan({ type:sim, day, details:`Simulated ${sim} on day ${day}`,
+      delay_hours:  sim === "flight_delayed"    ? Number(delay)  || 3    : null,
+      closed_place: sim === "attraction_closed" ? place.trim()   || null : null,
+      new_budget:   sim === "budget_exceeded"   ? Number(budget) || null : null,
     });
   };
 
-  const handleFreeTextSubmit = async (e: React.FormEvent) => {
+  const submitFree = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!freeText.trim()) return;
     await onTriggerReplan(undefined, freeText.trim());
+    setFreeText("");
   };
 
-  const oldCost = trip.days.reduce(
-    (s, d) => s + d.items.reduce((x, i) => x + i.cost, 0),
-    0
-  );
-  const newCost = proposal
-    ? proposal.new_trip.days.reduce(
-        (s, d) => s + d.items.reduce((x, i) => x + i.cost, 0),
-        0
-      )
-    : oldCost;
-  const costDelta = newCost - oldCost;
-  const unchangedPct = proposal ? Math.round(proposal.stats.kept_ratio * 100) : 100;
+  const oldCost = trip.days.reduce((s,d)=>s+d.items.reduce((x,a)=>x+a.cost,0),0);
+  const newCost = proposal ? proposal.new_trip.days.reduce((s,d)=>s+d.items.reduce((x,a)=>x+a.cost,0),0) : oldCost;
+  const delta   = newCost - oldCost;
+  const keptPct = proposal ? Math.round(proposal.stats.kept_ratio * 100) : 100;
+
+  const card: React.CSSProperties = { background: P, border:`1.5px solid rgba(207,172,127,0.55)`, borderRadius:"1.5rem", padding:"1rem" };
+  const inner: React.CSSProperties = { background:"rgba(240,223,193,0.6)", border:`1px solid rgba(207,172,127,0.40)`, borderRadius:"1rem", padding:"0.75rem" };
 
   return (
-    <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-4">
-      <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold flex items-center gap-2">
-          <RefreshCw className="w-4 h-4 text-amber-400" />
-          Disruption Simulator &amp; Replanner
-        </h3>
+    <div style={card} className="space-y-4">
+      {/* Header */}
+      <div className="flex items-center gap-3">
+        <div className="flex gap-2 shrink-0">
+          <RainCloud className="w-10 doodle-a" />
+          <TrainDoodle className="w-10 doodle-b" />
+        </div>
+        <div>
+          <h3 className="font-display font-bold text-base" style={{ color: F }}>Disruption Replanner ⚡</h3>
+          <p className="text-[11px]" style={{ color:`rgba(31,49,35,0.55)` }}>Simulate a problem and AI fixes the minimum.</p>
+        </div>
       </div>
 
-      {/* 4 Simulator Buttons */}
+      {/* Type buttons */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-        {[
-          { type: "flight_delayed" as DisruptionType, label: "Flight delayed", icon: Plane },
-          { type: "rain" as DisruptionType, label: "Rain", icon: CloudRain },
-          { type: "attraction_closed" as DisruptionType, label: "Attraction closed", icon: Lock },
-          { type: "budget_exceeded" as DisruptionType, label: "Budget exceeded", icon: DollarSign },
-        ].map(({ type, label, icon: Icon }) => (
-          <button
-            key={type}
-            type="button"
-            onClick={() => setSelectedSim(type)}
-            className={`px-3 py-2 rounded-xl border text-xs font-medium inline-flex items-center justify-center gap-1.5 focus:outline-none focus:ring-2 focus:ring-amber-400 transition ${
-              selectedSim === type
-                ? "bg-amber-500/20 border-amber-400 text-amber-200"
-                : "bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700"
-            }`}
-          >
-            <Icon className="w-3.5 h-3.5" />
-            <span>{label}</span>
+        {SIM_TYPES.map(({ type, label, emoji }) => (
+          <button key={type} type="button" onClick={() => setSim(type)}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-2xl text-xs font-bold border-2 transition"
+            style={sim === type
+              ? { background: F, color: P, borderColor: F }
+              : { background:"rgba(207,172,127,0.18)", color: F, borderColor:"rgba(207,172,127,0.45)" }}>
+            <span>{emoji}</span> {label}
           </button>
         ))}
       </div>
 
-      {/* Small form for selected simulator */}
-      <form onSubmit={handleSimulatorSubmit} className="flex flex-wrap items-end gap-2">
-        <div>
-          <label className="block text-[11px] text-slate-400 mb-1">Day</label>
-          <select
-            value={day}
-            onChange={(e) => setDay(Number(e.target.value))}
-            className="rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1.5 text-xs"
-          >
-            {trip.days.map((d) => (
-              <option key={d.day} value={d.day}>
-                Day {d.day}
-              </option>
-            ))}
+      {/* Sim form */}
+      <form onSubmit={submit} className="flex flex-wrap items-end gap-2">
+        <div className="space-y-1">
+          <span className="label block">Day</span>
+          <select value={day} onChange={e => setDay(Number(e.target.value))} className="input text-xs py-2 w-auto pr-6">
+            {trip.days.map(d => <option key={d.day} value={d.day}>Day {d.day}</option>)}
           </select>
         </div>
-
-        {selectedSim === "flight_delayed" && (
-          <div>
-            <label className="block text-[11px] text-slate-400 mb-1">Delay (hrs)</label>
-            <input
-              type="number"
-              step="0.5"
-              value={delayHours}
-              onChange={(e) => setDelayHours(e.target.value)}
-              className="w-24 rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1.5 text-xs"
-            />
+        {sim === "flight_delayed" && (
+          <div className="space-y-1">
+            <span className="label block">Delay (hrs)</span>
+            <input type="number" step="0.5" value={delay} onChange={e => setDelay(e.target.value)} className="input text-xs py-2 w-20" />
           </div>
         )}
-
-        {selectedSim === "attraction_closed" && (
-          <div className="flex-1 min-w-[160px]">
-            <label className="block text-[11px] text-slate-400 mb-1">Closed Place</label>
-            <input
-              type="text"
-              value={closedPlace}
-              onChange={(e) => setClosedPlace(e.target.value)}
-              placeholder="e.g. Amber Fort"
-              className="w-full rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1.5 text-xs"
-            />
+        {sim === "attraction_closed" && (
+          <div className="space-y-1 flex-1 min-w-[140px]">
+            <span className="label block">Closed place</span>
+            <input type="text" value={place} onChange={e => setPlace(e.target.value)} placeholder="e.g. Amber Fort" className="input text-xs py-2" />
           </div>
         )}
-
-        {selectedSim === "budget_exceeded" && (
-          <div>
-            <label className="block text-[11px] text-slate-400 mb-1">
-              New Budget ({trip.currency})
-            </label>
-            <input
-              type="number"
-              value={newBudget}
-              onChange={(e) => setNewBudget(e.target.value)}
-              className="w-32 rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1.5 text-xs"
-            />
+        {sim === "budget_exceeded" && (
+          <div className="space-y-1">
+            <span className="label block">New budget ({trip.currency})</span>
+            <input type="number" value={budget} onChange={e => setBudget(e.target.value)} className="input text-xs py-2 w-28" />
           </div>
         )}
-
-        <button
-          type="submit"
-          disabled={loading}
-          className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs disabled:opacity-50"
-        >
-          {loading ? "Replanning..." : "Simulate & Propose"}
+        <button type="submit" disabled={loading} className="btn-primary text-xs py-2 px-4"
+          style={{ display:"flex", alignItems:"center", gap:"0.375rem" }}>
+          {loading ? <><RefreshCw className="w-3 h-3 animate-spin" /> Replanning…</> : <><Zap className="w-3 h-3" /> Simulate &amp; Propose</>}
         </button>
       </form>
 
-      {/* Free-text "what went wrong" */}
-      <form onSubmit={handleFreeTextSubmit} className="flex gap-2">
-        <input
-          type="text"
-          value={freeText}
-          onChange={(e) => setFreeText(e.target.value)}
-          placeholder='What went wrong? e.g. "my 2pm flight is delayed 4 hours" or "pouring on day 2"'
-          className="flex-1 rounded-xl bg-slate-950 border border-slate-800 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-amber-400"
-        />
-        <button
-          type="submit"
-          disabled={loading || !freeText.trim()}
-          className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-medium disabled:opacity-40"
-        >
-          Replan
-        </button>
+      {/* Free text */}
+      <form onSubmit={submitFree} className="flex gap-2">
+        <input type="text" value={freeText} onChange={e => setFreeText(e.target.value)}
+          placeholder='Or describe what went wrong… "my flight is 4 hours late"'
+          className="input text-xs flex-1 py-2" />
+        <button type="submit" disabled={loading || !freeText.trim()} className="btn-secondary text-xs px-3 py-2 whitespace-nowrap">Replan</button>
       </form>
 
-      {/* Agent Progress View */}
+      {/* Proposal */}
       {proposal && (
-        <div className="pt-3 border-t border-slate-800 space-y-3">
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-            {PROGRESS_STAGES.map((stage, idx) => (
-              <span
-                key={stage}
-                className="px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30"
-              >
-                {idx + 1}. {stage}
+        <div className="space-y-3 pt-2" style={{ borderTop:`2px dashed rgba(207,172,127,0.40)` }}>
+          {/* Stage pills */}
+          <div className="flex flex-wrap gap-1.5">
+            {STAGES.map((s, i) => (
+              <span key={s} className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-semibold"
+                style={{ background:`rgba(31,49,35,0.08)`, border:`1px solid rgba(31,49,35,0.18)`, color: F }}>
+                {i+1}. {s}
               </span>
             ))}
           </div>
 
+          {/* Trace */}
           {proposal.trace.length > 0 && (
-            <div className="text-[11px] text-slate-400 bg-slate-950 rounded-xl p-2.5 border border-slate-800 space-y-1">
+            <div className="text-[11px] space-y-0.5 px-3 py-2 rounded-2xl"
+              style={{ background:"rgba(207,172,127,0.20)", border:`1px solid rgba(207,172,127,0.40)`, color:`rgba(31,49,35,0.70)` }}>
               {proposal.trace.map((tr, i) => (
-                <div key={i}>
-                  <span className="text-sky-400 font-mono">{tr.tool}</span> → {tr.result_summary}
-                </div>
+                <div key={i}><span className="font-bold" style={{ color: A }}>{tr.tool}</span> → {tr.result_summary}</div>
               ))}
             </div>
           )}
 
-          {/* Proposal Summary & Stats */}
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-950 p-3 rounded-xl border border-slate-800">
-            <div className="space-y-0.5">
-              <div className="text-xs font-semibold text-slate-100">
-                {proposal.explanation}
-              </div>
-              <div className="text-[11px] text-slate-400">
-                {proposal.stats.kept} of {proposal.stats.total} kept — {unchangedPct}% unchanged ·
-                Cost delta:{" "}
-                <span className={costDelta <= 0 ? "text-emerald-400" : "text-amber-300"}>
-                  {costDelta >= 0 ? `+${costDelta.toFixed(0)}` : costDelta.toFixed(0)} {trip.currency}
-                </span>
-              </div>
-            </div>
-            <div className="flex items-center gap-2">
-              <span
-                className={`text-[11px] px-2.5 py-1 rounded-full inline-flex items-center gap-1 ${
-                  proposal.validation.valid
-                    ? "bg-emerald-500/15 text-emerald-300"
-                    : "bg-rose-500/15 text-rose-300"
-                }`}
-              >
-                {proposal.validation.valid ? (
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                ) : (
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                )}
-                {proposal.validation.valid ? "Valid" : "Invalid"}
+          {/* Summary */}
+          <div style={inner} className="space-y-2">
+            <p className="text-sm font-bold" style={{ color: F }}>{proposal.explanation}</p>
+            <div className="flex flex-wrap items-center gap-3 text-xs" style={{ color:`rgba(31,49,35,0.60)` }}>
+              <span>{proposal.stats.kept}/{proposal.stats.total} kept ({keptPct}%)</span>
+              <span className="font-bold" style={{ color: delta <= 0 ? F : A }}>
+                {delta >= 0 ? `+${delta.toFixed(0)}` : delta.toFixed(0)} {trip.currency}
               </span>
-              {proposal.status === "pending" && (
-                <>
-                  <button
-                    type="button"
-                    onClick={onApprove}
-                    className="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold inline-flex items-center gap-1"
-                  >
-                    <Check className="w-3.5 h-3.5" /> Approve
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onReject}
-                    className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-rose-300 text-xs inline-flex items-center gap-1"
-                  >
-                    <X className="w-3.5 h-3.5" /> Reject
-                  </button>
-                </>
-              )}
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold"
+                style={proposal.validation.valid
+                  ? { background:"rgba(31,49,35,0.10)", border:`1px solid rgba(31,49,35,0.25)`, color: F }
+                  : { background:"rgba(190,108,17,0.12)", border:`1px solid rgba(190,108,17,0.35)`, color: A }}>
+                {proposal.validation.valid ? <><CheckCircle2 className="w-3 h-3" /> Valid</> : <><AlertTriangle className="w-3 h-3" /> Invalid</>}
+              </span>
             </div>
+            {proposal.status === "pending" && (
+              <div className="flex gap-2 pt-1">
+                <button onClick={onApprove} className="btn-secondary flex-1 text-xs py-2"
+                  style={{ display:"flex", alignItems:"center", justifyContent:"center", gap:"0.375rem", background: F, color: P, borderColor: F }}>
+                  <Check className="w-3.5 h-3.5" /> Approve
+                </button>
+                <button onClick={onReject} className="btn-ghost flex-1 text-xs py-2"
+                  style={{ display:"flex", alignItems:"center", justifyContent:"center", gap:"0.375rem", color: A, borderColor:"rgba(190,108,17,0.40)" }}>
+                  <X className="w-3.5 h-3.5" /> Reject
+                </button>
+              </div>
+            )}
           </div>
 
-          {/* OLD vs NEW Side-by-Side Diff */}
+          {/* Diff */}
           <div className="space-y-2">
-            {proposal.changes
-              .filter((c) => c.kind !== "kept" || c.before?.day === proposal.event.day)
-              .map((c) => {
-                const badgeCls =
-                  c.kind === "modified"
-                    ? "border-amber-500/40 bg-amber-950/20"
-                    : c.kind === "removed"
-                    ? "border-rose-500/40 bg-rose-950/20"
-                    : c.kind === "added"
-                    ? "border-emerald-500/40 bg-emerald-950/20"
-                    : "border-slate-800 bg-slate-950/60";
-                return (
-                  <div key={c.activity_id} className={`rounded-xl border p-2.5 text-xs ${badgeCls}`}>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      <div>
-                        <span className="text-[10px] uppercase text-slate-500">OLD</span>
-                        <div className={c.kind === "removed" ? "line-through text-rose-300" : "text-slate-300"}>
-                          {c.before ? `${c.before.start_time} ${c.before.place} (${c.before.cost})` : "—"}
-                        </div>
-                      </div>
-                      <div>
-                        <span className="text-[10px] uppercase text-slate-500">NEW ({c.kind})</span>
-                        <div className={c.kind === "modified" ? "text-amber-200 font-medium" : c.kind === "added" ? "text-emerald-300 font-medium" : "text-slate-300"}>
-                          {c.after ? `${c.after.start_time} ${c.after.place} (${c.after.cost})` : "Removed"}
-                        </div>
+            {proposal.changes.filter(c => c.kind !== "kept").map(c => {
+              const accent = c.kind === "modified" ? A : c.kind === "removed" ? A : F;
+              return (
+                <div key={c.activity_id} className="rounded-2xl p-2.5 text-xs"
+                  style={{ background:"rgba(207,172,127,0.15)", border:`1px solid rgba(207,172,127,0.40)`, borderLeft:`4px solid ${accent}` }}>
+                  <div className="grid grid-cols-2 gap-2 mb-1">
+                    <div>
+                      <span className="label block">Before</span>
+                      <div className={c.kind === "removed" ? "line-through" : ""} style={{ color: c.kind === "removed" ? A : `rgba(31,49,35,0.65)`, marginTop:"2px" }}>
+                        {c.before ? `${c.before.start_time} ${c.before.place}` : "—"}
                       </div>
                     </div>
-                    <div className="text-[11px] text-slate-400 mt-1">Reason: {c.reason}</div>
+                    <div>
+                      <span className="label block" style={{ color: accent }}>→ {c.kind}</span>
+                      <div className="font-bold" style={{ color: accent, marginTop:"2px" }}>
+                        {c.after ? `${c.after.start_time} ${c.after.place}` : "Removed"}
+                      </div>
+                    </div>
                   </div>
-                );
-              })}
+                  <p className="italic" style={{ color:`rgba(31,49,35,0.55)` }}>{c.reason}</p>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {/* Change History List */}
+      {/* History */}
       {history.length > 0 && (
-        <div className="pt-3 border-t border-slate-800 space-y-1.5">
-          <h4 className="text-xs font-semibold text-slate-300 flex items-center gap-1.5">
-            <History className="w-3.5 h-3.5 text-slate-400" />
-            Change History
-          </h4>
+        <div className="space-y-1.5 pt-3" style={{ borderTop:`2px dashed rgba(207,172,127,0.40)` }}>
+          <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest" style={{ color:`rgba(31,49,35,0.45)` }}>
+            <History className="w-3 h-3" /> History
+          </div>
           {history.map((h, i) => (
-            <div key={i} className="text-[11px] text-slate-400 flex items-center justify-between">
-              <span>
-                v{h.version} · {h.eventType} — {h.summary}
-              </span>
-              <span className={h.status === "approved" ? "text-emerald-400" : "text-rose-400"}>
-                {h.status}
+            <div key={i} className="flex items-center justify-between text-[11px]" style={{ color:`rgba(31,49,35,0.60)` }}>
+              <span>v{h.version} · {h.eventType}</span>
+              <span className="font-bold" style={{ color: h.status === "approved" ? F : A }}>
+                {h.status === "approved" ? "✅" : "❌"} {h.status}
               </span>
             </div>
           ))}

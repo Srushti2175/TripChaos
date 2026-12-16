@@ -1,10 +1,16 @@
 import type {
+  AuthResponse,
+  JourneyPlanRequest,
+  JourneyPlanResponse,
+  LoginRequest,
   PlanRequest,
   PlanResponse,
   Proposal,
   ReplanRequest,
+  SignupRequest,
   Trip,
   UploadResponse,
+  User,
   WeatherResponse,
 } from "./types";
 
@@ -14,15 +20,23 @@ async function handleJson<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let detail = `Request failed (${res.status})`;
     try {
-      const err = await res.json();
-      detail = typeof err.detail === "string" ? err.detail : detail;
-    } catch {
+      // Read the body once as text, then try to parse as JSON.
       const txt = await res.text();
-      if (txt && txt.length < 200) detail = txt;
-    }
+      try {
+        const err = JSON.parse(txt);
+        if (typeof err.detail === "string") detail = err.detail;
+      } catch {
+        if (txt && txt.length < 200) detail = txt;
+      }
+    } catch { /* ignore read errors */ }
     throw new Error(detail);
   }
   return res.json() as Promise<T>;
+}
+
+function getAuthHeaders(): Record<string, string> {
+  const token = localStorage.getItem("token");
+  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 export async function getHealth(): Promise<{ status: string; model: string }> {
@@ -108,4 +122,50 @@ export async function getWeather(
     days: String(days),
   });
   return handleJson<WeatherResponse>(await fetch(`${API_BASE}/weather?${qs}`));
+}
+
+// Auth API calls
+export async function login(req: LoginRequest): Promise<AuthResponse> {
+  return handleJson<AuthResponse>(
+    await fetch(`${API_BASE}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req),
+    })
+  );
+}
+
+export async function signup(req: SignupRequest): Promise<AuthResponse> {
+  return handleJson<AuthResponse>(
+    await fetch(`${API_BASE}/auth/signup`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req),
+    })
+  );
+}
+
+export async function getCurrentUser(): Promise<{ user: User }> {
+  return handleJson<{ user: User }>(
+    await fetch(`${API_BASE}/auth/me`, {
+      headers: getAuthHeaders(),
+    })
+  );
+}
+
+export function logout(): void {
+  localStorage.removeItem("token");
+  localStorage.removeItem("user");
+}
+
+// ── Journey planner ────────────────────────────────────────────────────────
+
+export async function planJourney(req: JourneyPlanRequest): Promise<JourneyPlanResponse> {
+  return handleJson<JourneyPlanResponse>(
+    await fetch(`${API_BASE}/journey`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req),
+    })
+  );
 }

@@ -15,16 +15,8 @@ const defaultIcon = L.icon({
 L.Marker.prototype.options.icon = defaultIcon;
 
 const DAY_COLORS = [
-  "#38bdf8", // Day 1 sky
-  "#34d399", // Day 2 emerald
-  "#fbbf24", // Day 3 amber
-  "#f472b6", // Day 4 pink
-  "#a78bfa", // Day 5 violet
-  "#fb7185", // Day 6 rose
-  "#2dd4bf", // Day 7 teal
-  "#f97316", // Day 8 orange
-  "#60a5fa", // Day 9 blue
-  "#a3e635", // Day 10 lime
+  "#1F3123","#BE6C11","#CFAC7F","#304a37","#9e590d",
+  "#1F3123","#BE6C11","#CFAC7F","#1F3123","#BE6C11",
 ];
 
 function dayColor(day: number): string {
@@ -32,11 +24,13 @@ function dayColor(day: number): string {
 }
 
 function makeNumberedIcon(num: number, color: string, focused: boolean): L.DivIcon {
-  const size = focused ? 32 : 26;
-  const ring = focused ? "0 0 0 3px #ffffff" : "0 2px 6px rgba(0,0,0,0.5)";
+  const size = focused ? 34 : 28;
+  const shadow = focused
+    ? `0 0 0 3px #F0DFC1, 0 0 0 5px ${color}, 0 4px 12px rgba(31,49,35,0.40)`
+    : "0 2px 8px rgba(31,49,35,0.30)";
   return L.divIcon({
     className: "",
-    html: `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:${color};color:#020617;font-weight:700;font-size:12px;display:flex;align-items:center;justify-content:center;border:2px solid #020617;box-shadow:${ring};">${num}</div>`,
+    html: `<div style="width:${size}px;height:${size}px;border-radius:9999px;background:${color};color:#F0DFC1;font-weight:800;font-size:12px;font-family:'Baloo 2',cursive;display:flex;align-items:center;justify-content:center;border:2.5px solid rgba(240,223,193,0.6);box-shadow:${shadow};">${num}</div>`,
     iconSize: [size, size],
     iconAnchor: [size / 2, size / 2],
     popupAnchor: [0, -size / 2],
@@ -126,11 +120,11 @@ export function TripMap({
 
   if (!displayTrip || allPoints.length === 0) {
     return (
-      <div className="h-full min-h-[340px] rounded-2xl border border-slate-800 bg-slate-900/70 flex flex-col items-center justify-center p-6 text-center">
-        <p className="text-sm font-medium text-slate-300">Interactive Map</p>
-        <p className="text-xs text-slate-500 mt-1">
-          Plan a trip or select a day with geocoded stops to explore markers and routes.
-        </p>
+      <div className="h-full min-h-[340px] rounded-3xl flex flex-col items-center justify-center p-6 text-center"
+        style={{ background:"#F0DFC1", border:"1.5px solid rgba(207,172,127,0.55)" }}>
+        <span className="text-5xl mb-3">🗺️</span>
+        <p className="font-display font-bold text-sm" style={{ color:"#1F3123" }}>Interactive Map</p>
+        <p className="text-xs mt-1" style={{ color:"rgba(31,49,35,0.55)" }}>Plan a trip with geocoded stops to explore markers and routes.</p>
       </div>
     );
   }
@@ -138,18 +132,17 @@ export function TripMap({
   const tripKey = `${displayTrip.trip_id}-${displayTrip.version}-${selectedDay}-${isPreview}`;
 
   return (
-    <div className="h-full min-h-[360px] flex flex-col rounded-2xl border border-slate-800 bg-slate-900/70 overflow-hidden">
-      <div className="px-4 py-2.5 border-b border-slate-800 flex items-center justify-between text-xs">
-        <span className="font-semibold text-slate-200">
-          Route Map {isPreview ? "(Preview: Solid = New, Dashed = Old)" : ""}
+    <div className="h-full min-h-[360px] flex flex-col rounded-3xl overflow-hidden"
+      style={{ background:"#F0DFC1", border:"1.5px solid rgba(207,172,127,0.55)" }}>
+      <div className="px-4 py-2.5 flex items-center justify-between text-xs"
+        style={{ background:"#1F3123", borderBottom:"1.5px solid rgba(207,172,127,0.20)" }}>
+        <span className="font-display font-bold" style={{ color:"#F0DFC1" }}>
+          🗺️ Route Map {isPreview ? <span style={{ color:"#CFAC7F", fontWeight:400, marginLeft:"4px" }}>(preview)</span> : ""}
         </span>
         <div className="flex items-center gap-2">
           {visibleDays.map((d) => (
-            <span key={d.day} className="inline-flex items-center gap-1 text-[11px] text-slate-300">
-              <span
-                className="w-2.5 h-2.5 rounded-full"
-                style={{ backgroundColor: dayColor(d.day) }}
-              />
+            <span key={d.day} className="inline-flex items-center gap-1 text-[11px] font-semibold" style={{ color:"#CFAC7F" }}>
+              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: dayColor(d.day), border:"1px solid rgba(240,223,193,0.40)" }} />
               D{d.day}
             </span>
           ))}

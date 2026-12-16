@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -407,7 +408,7 @@ async def test_jaipur_replan_all_4_events(
     expected_changed: set[str],
     llm_payload: dict,
 ) -> None:
-    store = Store(db_path=str(tmp_path / f"{event.type}.db"))
+    store = Store(db_name=f"test_replan_{uuid.uuid4().hex}")
     trip = _jaipur_trip()
     store.save_trip(trip)
     orig_by_id = {a.id: a.model_dump() for d in trip.days for a in d.items}
@@ -466,7 +467,7 @@ async def test_jaipur_replan_all_4_events(
 
 
 def test_replan_endpoints_approve_and_reject(tmp_path) -> None:
-    store = Store(db_path=str(tmp_path / "ep.db"))
+    store = Store(db_name=f"test_replan_ep_{uuid.uuid4().hex}")
     trip = _jaipur_trip()
     store.save_trip(trip)
 
@@ -528,7 +529,7 @@ def test_replan_endpoints_approve_and_reject(tmp_path) -> None:
 @pytest.mark.asyncio
 @pytest.mark.parametrize("event_type", ["flight_delayed", "rain", "attraction_closed", "budget_exceeded"])
 async def test_live_replan_weather_and_geocode(tmp_path, event_type: str) -> None:
-    store = Store(db_path=str(tmp_path / f"live_{event_type}.db"))
+    store = Store(db_name=f"test_replan_live_{uuid.uuid4().hex}")
     trip = _jaipur_trip()
     store.save_trip(trip)
     ev = DisruptionEvent(

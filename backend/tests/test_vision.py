@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import uuid
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -28,7 +29,7 @@ async def test_analyze_image_validation() -> None:
 
 
 def test_upload_landmark_and_reel_screenshot(tmp_path) -> None:
-    store = Store(db_path=str(tmp_path / "vision.db"))
+    store = Store(db_name=f"test_vision_{uuid.uuid4().hex}")
     base_trip = Trip.model_validate_json(
         Path("contract/example_trip.json").read_text(encoding="utf-8")
     )
@@ -134,7 +135,7 @@ def test_upload_landmark_and_reel_screenshot(tmp_path) -> None:
 
 
 def test_upload_far_from_destination_warns(tmp_path) -> None:
-    store = Store(db_path=str(tmp_path / "far.db"))
+    store = Store(db_name=f"test_vision_far_{uuid.uuid4().hex}")
     base_trip = Trip.model_validate_json(
         Path("contract/example_trip.json").read_text(encoding="utf-8")
     )

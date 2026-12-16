@@ -1,48 +1,23 @@
-import {
-  AlertTriangle,
-  Anchor,
-  Bed,
-  Calendar,
-  CloudRain,
-  Compass,
-  Landmark,
-  Plane,
-  ShoppingBag,
-  Sun,
-  Train,
-  Users,
-  Utensils,
-  Bus,
-} from "lucide-react";
-import type { ActivityCategory, Issue, Trip, WeatherDay } from "../types";
+import { AlertTriangle, Anchor, Calendar, CloudRain, Sun, Users } from "lucide-react";
+import type { Issue, Trip, WeatherDay } from "../types";
+import { CategoryIcon } from "./Doodles";
 
-function CategoryIcon({ category }: { category: ActivityCategory }) {
-  const cls = "w-4 h-4 text-sky-400 shrink-0";
-  switch (category) {
-    case "food":
-      return <Utensils className={cls} />;
-    case "sightseeing":
-      return <Landmark className={cls} />;
-    case "flight":
-      return <Plane className={cls} />;
-    case "train":
-      return <Train className={cls} />;
-    case "transport":
-      return <Bus className={cls} />;
-    case "shopping":
-      return <ShoppingBag className={cls} />;
-    case "rest":
-      return <Bed className={cls} />;
-    default:
-      return <Compass className={cls} />;
-  }
-}
+const F = "#1F3123";
+const A = "#BE6C11";
+const T = "#CFAC7F";
+const P = "#F0DFC1";
 
-interface TimelinePanelProps {
+const SLOT_COLORS: Record<string, string> = {
+  morning:   A,
+  afternoon: F,
+  evening:   T,
+};
+
+interface Props {
   trip: Trip | null;
   loading: boolean;
   selectedDay: number | "all";
-  onSelectDay: (day: number | "all") => void;
+  onSelectDay: (d: number | "all") => void;
   weatherDays: WeatherDay[];
   issues: Issue[];
   focusedActivityId: string | null;
@@ -50,238 +25,193 @@ interface TimelinePanelProps {
   justApproved: boolean;
 }
 
-export function TimelinePanel({
-  trip,
-  loading,
-  selectedDay,
-  onSelectDay,
-  weatherDays,
-  issues,
-  focusedActivityId,
-  onSelectActivity,
-  justApproved,
-}: TimelinePanelProps) {
-  if (loading && !trip) {
+export function TimelinePanel(p: Props) {
+
+  if (p.loading && !p.trip) {
     return (
-      <div className="rounded-2xl bg-slate-900 border border-slate-800 p-6 space-y-4 animate-pulse">
-        <div className="h-6 bg-slate-800 rounded w-1/2" />
-        <div className="h-4 bg-slate-800 rounded w-1/3" />
-        <div className="space-y-3 pt-4">
-          <div className="h-20 bg-slate-800 rounded-xl" />
-          <div className="h-20 bg-slate-800 rounded-xl" />
-          <div className="h-20 bg-slate-800 rounded-xl" />
-        </div>
+      <div className="rounded-3xl p-5 space-y-4 animate-pulse"
+        style={{ background: P, border:`1.5px solid rgba(207,172,127,0.55)` }}>
+        <div className="h-5 rounded-full" style={{ background:"rgba(207,172,127,0.40)", width:"33%" }} />
+        <div className="h-4 rounded-full" style={{ background:"rgba(207,172,127,0.25)", width:"25%" }} />
+        {[1,2,3].map(i => <div key={i} className="h-16 rounded-3xl" style={{ background:"rgba(207,172,127,0.20)" }} />)}
       </div>
     );
   }
 
-  if (!trip) {
+  if (!p.trip) {
     return (
-      <div className="rounded-2xl bg-slate-900 border border-slate-800 p-10 text-center space-y-2">
-        <Compass className="w-10 h-10 text-sky-400 mx-auto" />
-        <h2 className="text-base font-semibold">No Trip Selected</h2>
-        <p className="text-xs text-slate-400 max-w-sm mx-auto">
-          Use the chat panel or an example chip to generate a weather-aware,
-          geocoded itinerary for any city.
-        </p>
+      <div className="rounded-3xl p-10 text-center space-y-3"
+        style={{ background: P, border:`1.5px solid rgba(207,172,127,0.55)` }}>
+        <div className="text-5xl">🗺️</div>
+        <h2 className="font-display font-bold text-xl" style={{ color: F }}>No trip selected</h2>
+        <p className="text-sm max-w-xs mx-auto" style={{ color:"rgba(31,49,35,0.55)" }}>Use the chat panel to generate an AI-powered itinerary.</p>
       </div>
     );
   }
 
-  const totalCost = trip.days.reduce(
-    (sum, d) => sum + d.items.reduce((s, i) => s + i.cost, 0),
-    0
-  );
-  const budgetPct = Math.min(100, Math.round((totalCost / trip.budget_total) * 100));
-  const overBudget = totalCost > trip.budget_total;
-  const visibleDays =
-    selectedDay === "all" ? trip.days : trip.days.filter((d) => d.day === selectedDay);
+  const trip = p.trip;
+  const totalCost = trip.days.reduce((s, d) => s + d.items.reduce((x, a) => x + a.cost, 0), 0);
+  const pct  = Math.min(100, Math.round((totalCost / trip.budget_total) * 100));
+  const over = totalCost > trip.budget_total;
+  const days = p.selectedDay === "all" ? trip.days : trip.days.filter(d => d.day === p.selectedDay);
 
   return (
-    <div
-      className={`space-y-4 transition-all duration-500 ${
-        justApproved ? "ring-2 ring-emerald-400 rounded-2xl p-1" : ""
-      }`}
-    >
-      {/* Header + Budget Tracker */}
-      <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-2">
+    <div className={`space-y-3 transition-all duration-500 ${p.justApproved ? "ring-4 ring-offset-2" : ""}`}
+      style={p.justApproved ? { outline:`4px solid ${A}`, borderRadius:"1.5rem", outlineOffset:"4px" } : {}}>
+
+      {/* ── Header card ── */}
+      <div className="rounded-3xl p-4 space-y-3"
+        style={{ background: P, border:`1.5px solid rgba(207,172,127,0.55)` }}>
+        <div className="flex items-start justify-between gap-2">
           <div>
-            <h2 className="text-lg font-bold flex items-center gap-2">
-              {trip.destination}
-              <span className="text-xs font-normal px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">
-                v{trip.version}
-              </span>
+            <h2 className="font-display font-bold text-xl flex items-center gap-2" style={{ color: F }}>
+              📍 {trip.destination}
+              <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border opacity-60"
+                style={{ borderColor:`rgba(31,49,35,0.30)`, color: F }}>v{trip.version}</span>
             </h2>
-            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 mt-1">
-              <span className="inline-flex items-center gap-1">
-                <Calendar className="w-3.5 h-3.5 text-sky-400" />
-                {trip.start_date} · {trip.num_days} days
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <Users className="w-3.5 h-3.5 text-sky-400" />
-                {trip.travelers} traveler{trip.travelers > 1 ? "s" : ""}
-              </span>
+            <div className="flex flex-wrap gap-3 text-xs mt-1" style={{ color:`rgba(31,49,35,0.60)` }}>
+              <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" style={{ color: A }} />{trip.start_date} · {trip.num_days}d</span>
+              <span className="flex items-center gap-1"><Users className="w-3.5 h-3.5" style={{ color: A }} />{trip.travelers} traveler{trip.travelers > 1 ? "s" : ""}</span>
             </div>
           </div>
-          <div className="text-right text-xs">
-            <div className={`font-semibold ${overBudget ? "text-rose-400" : "text-emerald-400"}`}>
-              {totalCost.toFixed(0)} / {trip.budget_total} {trip.currency}
-            </div>
-            <div className="text-[11px] text-slate-400">{budgetPct}% of budget</div>
+          <div className="text-right shrink-0">
+            <div className="font-bold text-sm" style={{ color: over ? A : F }}>{totalCost.toFixed(0)} / {trip.budget_total} {trip.currency}</div>
+            <div className="text-[11px]" style={{ color:`rgba(31,49,35,0.45)` }}>{pct}% used</div>
           </div>
         </div>
 
-        <div className="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
-          <div
-            className={`h-full transition-all duration-300 ${
-              overBudget ? "bg-rose-500" : budgetPct > 90 ? "bg-amber-400" : "bg-emerald-400"
-            }`}
-            style={{ width: `${budgetPct}%` }}
-          />
+        {/* Budget bar */}
+        <div className="h-2 rounded-full overflow-hidden" style={{ background:"rgba(207,172,127,0.35)" }}>
+          <div className="h-full rounded-full transition-all duration-500"
+            style={{ width:`${pct}%`, background: over ? A : pct > 90 ? T : F }} />
         </div>
 
-        {/* Day Tabs + Live Weather Strip */}
-        <div className="flex flex-wrap gap-1.5 pt-1">
-          <button
-            type="button"
-            onClick={() => onSelectDay("all")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-medium border focus:outline-none focus:ring-2 focus:ring-sky-400 ${
-              selectedDay === "all"
-                ? "bg-sky-500/15 border-sky-400 text-white"
-                : "bg-slate-950 border-slate-800 text-slate-300"
-            }`}
-          >
-            All Days
+        {/* Day pills */}
+        <div className="flex flex-wrap gap-1.5">
+          <button onClick={() => p.onSelectDay("all")}
+            className="px-3 py-1 rounded-full text-xs font-bold border-2 transition"
+            style={p.selectedDay === "all"
+              ? { background: F, color: P, borderColor: F }
+              : { background:"rgba(207,172,127,0.20)", color: F, borderColor:"rgba(207,172,127,0.50)" }}>
+            All
           </button>
           {trip.days.map((d, idx) => {
-            const w = weatherDays[idx];
+            const w = p.weatherDays[idx];
             return (
-              <button
-                key={d.day}
-                type="button"
-                onClick={() => onSelectDay(d.day)}
-                className={`px-3 py-1.5 rounded-xl text-left border focus:outline-none focus:ring-2 focus:ring-sky-400 ${
-                  selectedDay === d.day
-                    ? "bg-sky-500/15 border-sky-400 text-white"
-                    : "bg-slate-950 border-slate-800 text-slate-300"
-                }`}
-              >
-                <div className="text-xs font-semibold">Day {d.day}</div>
-                {w && (
-                  <div className="text-[10px] text-slate-400 flex items-center gap-1">
-                    {w.is_rainy ? (
-                      <CloudRain className="w-3 h-3 text-sky-400" />
-                    ) : (
-                      <Sun className="w-3 h-3 text-amber-400" />
-                    )}
-                    {Math.round(w.temp_min_c)}–{Math.round(w.temp_max_c)}°C
-                  </div>
-                )}
+              <button key={d.day} onClick={() => p.onSelectDay(d.day)}
+                className="flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold border-2 transition"
+                style={p.selectedDay === d.day
+                  ? { background: A, color: P, borderColor: A }
+                  : { background:"rgba(207,172,127,0.20)", color: F, borderColor:"rgba(207,172,127,0.50)" }}>
+                Day {d.day}
+                {w && (w.is_rainy ? <CloudRain className="w-3 h-3" /> : <Sun className="w-3 h-3" />)}
               </button>
             );
           })}
         </div>
       </div>
 
-      {/* Day Activity Cards */}
-      <div className="space-y-4">
-        {visibleDays.map((d) => {
-          const dayWeather = weatherDays[d.day - 1];
+      {/* ── Days ── */}
+      <div className="space-y-5">
+        {days.map(d => {
+          const dw = p.weatherDays[d.day - 1];
           return (
-            <div key={d.day} className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-1 px-1">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400 shrink-0 whitespace-nowrap">
+            <div key={d.day}>
+              <div className="flex items-center justify-between px-1 mb-2">
+                <span style={{ fontSize:"0.625rem", fontWeight:800, textTransform:"uppercase", letterSpacing:"0.1em", color:`rgba(31,49,35,0.50)` }}>
                   Day {d.day} · {d.date}
-                </h3>
-                {dayWeather && (
-                  <span className="text-[11px] text-slate-400">
-                    {dayWeather.summary}
+                </span>
+                {dw && (
+                  <span className="text-[11px] flex items-center gap-1" style={{ color:`rgba(31,49,35,0.55)` }}>
+                    {dw.is_rainy ? <CloudRain className="w-3.5 h-3.5" style={{ color: A }} /> : <Sun className="w-3.5 h-3.5" style={{ color: A }} />}
+                    {dw.summary.split(",")[0]}
                   </span>
                 )}
               </div>
 
-              {d.items.map((act) => {
-                const actIssues = issues.filter((i) => i.activity_id === act.id);
-                const isFocused = focusedActivityId === act.id;
-                return (
-                  <div
-                    key={act.id}
-                    onClick={() => onSelectActivity(act.id)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") onSelectActivity(act.id);
-                    }}
-                    className={`rounded-xl border p-3.5 cursor-pointer transition focus:outline-none focus:ring-2 focus:ring-sky-400 ${
-                      isFocused
-                        ? "bg-sky-500/10 border-sky-400"
-                        : "bg-slate-900 border-slate-800 hover:border-slate-700"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-start gap-2.5 min-w-0">
-                        <div className="mt-0.5">
-                          <CategoryIcon category={act.category} />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="text-[11px] font-mono text-sky-400">
-                            {act.start_time} – {act.end_time} · {act.slot}
+              <div className="relative pl-5 space-y-2.5">
+                {/* Vertical timeline line */}
+                <div className="absolute left-2 top-2 bottom-2 w-0.5 rounded-full" style={{ background:`rgba(207,172,127,0.45)` }} />
+
+                {d.items.map(act => {
+                  const actIssues = p.issues.filter(i => i.activity_id === act.id);
+                  const focused   = p.focusedActivityId === act.id;
+                  const slotColor = SLOT_COLORS[act.slot] ?? F;
+                  return (
+                    <div key={act.id}
+                      onClick={() => p.onSelectActivity(act.id)}
+                      role="button" tabIndex={0}
+                      onKeyDown={e => { if (e.key === "Enter" || e.key === " ") p.onSelectActivity(act.id); }}
+                      className="relative rounded-3xl p-3.5 cursor-pointer transition-all duration-150 hover:-translate-y-px focus:outline-none"
+                      style={{
+                        background: focused ? "#1F3123" : P,
+                        border: `1.5px solid ${focused ? A : "rgba(207,172,127,0.55)"}`,
+                        boxShadow: focused ? `0 4px 16px rgba(31,49,35,0.18)` : "0 1px 4px rgba(31,49,35,0.07)",
+                      }}>
+
+                      {/* Timeline dot */}
+                      <div className="absolute -left-3.5 top-5 w-2.5 h-2.5 rounded-full border-2"
+                        style={{ background: focused ? A : T, borderColor: P }} />
+
+                      <div className="flex items-start gap-3">
+                        <CategoryIcon cat={act.category} />
+
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-0.5 flex-wrap">
+                            <span className="text-[11px] font-bold tabular-nums" style={{ color: focused ? T : `rgba(31,49,35,0.55)` }}>
+                              {act.start_time}–{act.end_time}
+                            </span>
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold"
+                              style={{ background:`${slotColor}22`, border:`1px solid ${slotColor}44`, color: slotColor }}>
+                              {act.slot}
+                            </span>
                           </div>
-                          <div className="text-sm font-semibold text-slate-100 truncate">
+                          <div className="font-display font-bold text-sm truncate" style={{ color: focused ? P : F }}>
                             {act.place}
                           </div>
                           {act.description && (
-                            <p className="text-xs text-slate-400 mt-0.5">
+                            <p className="text-xs mt-0.5 line-clamp-2" style={{ color: focused ? T : `rgba(31,49,35,0.55)` }}>
                               {act.description}
                             </p>
                           )}
-                          <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                            <span
-                              className={`text-[10px] px-1.5 py-0.5 rounded ${
-                                act.indoor
-                                  ? "bg-indigo-500/20 text-indigo-300"
-                                  : "bg-teal-500/20 text-teal-300"
-                              }`}
-                            >
-                              {act.indoor ? "Indoor" : "Outdoor"}
-                            </span>
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300">
-                              {act.source}
+                          <div className="flex flex-wrap gap-1.5 mt-2">
+                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold"
+                              style={{ background:`rgba(207,172,127,0.20)`, border:`1px solid rgba(207,172,127,0.40)`, color: focused ? T : `rgba(31,49,35,0.60)` }}>
+                              {act.indoor ? "🏠 Indoor" : "🌿 Outdoor"}
                             </span>
                             {act.fixed && (
-                              <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 inline-flex items-center gap-0.5">
+                              <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[10px] font-semibold"
+                                style={{ background:`rgba(190,108,17,0.15)`, border:`1px solid rgba(190,108,17,0.35)`, color: A }}>
                                 <Anchor className="w-2.5 h-2.5" /> Fixed
                               </span>
                             )}
                           </div>
                         </div>
-                      </div>
-                      <div className="text-xs font-semibold text-emerald-400 shrink-0">
-                        {act.cost} {trip.currency}
-                      </div>
-                    </div>
 
-                    {actIssues.length > 0 && (
-                      <div className="mt-2 space-y-1">
-                        {actIssues.map((iss, idx) => (
-                          <div
-                            key={idx}
-                            className={`text-[11px] px-2 py-1 rounded flex items-center gap-1.5 ${
-                              iss.severity === "error"
-                                ? "bg-rose-950/70 text-rose-300"
-                                : "bg-amber-950/60 text-amber-300"
-                            }`}
-                          >
-                            <AlertTriangle className="w-3 h-3 shrink-0" />
-                            <span>{iss.message}</span>
-                          </div>
-                        ))}
+                        <div className="shrink-0 text-right">
+                          {act.cost > 0
+                            ? <span className="font-bold text-sm" style={{ color: focused ? P : F }}>
+                                {act.cost}
+                                <span className="text-xs font-normal ml-0.5" style={{ color: focused ? T : `rgba(31,49,35,0.50)` }}>{trip.currency}</span>
+                              </span>
+                            : <span className="text-xs font-bold" style={{ color: A }}>Free</span>}
+                        </div>
                       </div>
-                    )}
-                  </div>
-                );
-              })}
+
+                      {actIssues.map((iss, i) => (
+                        <div key={i} className="mt-2 flex items-center gap-1.5 text-[11px] px-2.5 py-1.5 rounded-xl"
+                          style={{
+                            background: iss.severity === "error" ? "rgba(190,108,17,0.12)" : "rgba(207,172,127,0.20)",
+                            border: `1px solid ${iss.severity === "error" ? "rgba(190,108,17,0.35)" : "rgba(207,172,127,0.40)"}`,
+                            color: iss.severity === "error" ? A : F,
+                          }}>
+                          <AlertTriangle className="w-3 h-3 shrink-0" /> {iss.message}
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           );
         })}

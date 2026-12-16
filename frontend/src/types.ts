@@ -202,3 +202,109 @@ export interface UploadResponse {
   changes: Change[];
   issues: Issue[];
 }
+
+// Auth types
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  created_at: string;
+}
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface SignupRequest {
+  email: string;
+  password: string;
+  name: string;
+}
+
+export interface AuthResponse {
+  user: User;
+  token: string;
+}
+
+// ── Journey planner types ─────────────────────────────────────────────────
+
+export type TransportMode = "flight" | "train" | "bus" | "drive" | "any";
+
+export interface JourneyPlanRequest {
+  source: string;
+  destination: string;
+  start_date: string;
+  end_date: string;
+  travelers: number;
+  transport_mode: TransportMode;
+  budget_total: number;
+  currency: string;
+  interests: string[];
+  pace: PaceMode;
+  food_pref: string;
+}
+
+export interface BudgetCategory {
+  label: string;
+  estimated: number;
+  note: string;
+}
+
+export interface BudgetBreakdown {
+  currency: string;
+  total_budget: number;
+  total_estimated: number;
+  remaining: number;
+  categories: BudgetCategory[];
+  is_over_budget: boolean;
+  cheaper_alternatives: string[];
+  disclaimer: string;
+}
+
+export interface HotelSuggestion {
+  name: string;
+  area: string;
+  price_per_night: number;
+  currency: string;
+  total_price: number;
+  rating: number | null;
+  description: string;
+  amenities: string[];
+  lat: number | null;
+  lon: number | null;
+  booking_note: string;
+  is_estimate: boolean;
+}
+
+export interface HotelSuggestionsResponse {
+  destination: string;
+  check_in: string;
+  check_out: string;
+  travelers: number;
+  suggestions: HotelSuggestion[];
+  disclaimer: string;
+}
+
+export interface RouteInfo {
+  source: string;
+  destination: string;
+  source_lat: number | null;
+  source_lon: number | null;
+  dest_lat: number | null;
+  dest_lon: number | null;
+  distance_km: number | null;
+  travel_time_hours: number | null;
+  recommended_stops: string[];
+  transport_mode: string;
+}
+
+export interface JourneyPlanResponse {
+  trip: Trip;
+  route: RouteInfo;
+  budget: BudgetBreakdown;
+  hotels: HotelSuggestionsResponse;
+  issues: Issue[];
+  assumptions: string[];
+  timings_ms: Record<string, number>;
+}

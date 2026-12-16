@@ -75,15 +75,14 @@ export function VoiceInput({ onTranscript, disabled }: VoiceInputProps) {
       onClick={handleListen}
       disabled={disabled || listening}
       aria-label={listening ? "Listening for voice input" : "Speak trip or disruption"}
-      title="Speak (en-IN) — transcript can be edited before sending"
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border focus:outline-none focus:ring-2 focus:ring-sky-400 transition ${
-        listening
-          ? "bg-rose-500/20 border-rose-500 text-rose-300 animate-pulse"
-          : "bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700"
-      } disabled:opacity-50`}
+      title="Speak (en-IN)"
+      className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-bold border-2 transition focus:outline-none disabled:opacity-50"
+      style={listening
+        ? { background:"rgba(190,108,17,0.15)", borderColor:"rgba(190,108,17,0.50)", color:"#BE6C11" }
+        : { background:"rgba(207,172,127,0.20)", borderColor:"rgba(207,172,127,0.55)", color:"#1F3123" }}
     >
       {listening ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
-      <span>{listening ? "Listening" : "Mic"}</span>
+      <span>{listening ? "Listening…" : "🎙️ Voice"}</span>
     </button>
   );
 }
