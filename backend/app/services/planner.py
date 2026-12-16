@@ -166,7 +166,7 @@ OUTPUT SCHEMA (strict JSON, no markdown fences):
       "date": "<YYYY-MM-DD>",
       "items": [
         {{
-          "id": "<d{day}-a{idx}>",
+          "id": "<d{{day}}-a{{idx}}>",
           "day": <int>,
           "start_time": "HH:MM",
           "end_time": "HH:MM",

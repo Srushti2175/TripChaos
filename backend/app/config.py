@@ -1,3 +1,4 @@
+
 from __future__ import annotations
 
 from functools import lru_cache
@@ -5,8 +6,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    xai_api_key: str = ""
-    llm_model: str = "grok-beta"
+    gemini_api_key: str = ""
+    llm_model: str = "gemini-3.8-flash"
     mongodb_uri: str = "mongodb://127.0.0.1:27017"
     mongodb_db: str = "tripchaos"
     demo_email: str = "demo@tripchaos.app"
